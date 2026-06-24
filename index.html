@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>雙人麻將｜人機對戰</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- <link rel="stylesheet" href="https://popohu.y00e.com/src/style/style.css"> -->
+<link rel="stylesheet" href="./src/style/style.css">
+</head>
+<body>
+<div class="app">
+  <div class="frame">
+    <div class="table">
+      <header>
+        <h1>雙人<span>麻將</span>　人機對戰</h1>
+        <div style="display:flex; align-items:center; gap:8px;">
+          <div class="score" id="scoreBox"></div>
+          <button class="info-toggle" id="infoToggle" title="規則說明" aria-label="規則說明">?</button>
+        </div>
+      </header>
+
+      <div class="info-panel" id="infoPanel">
+        <strong>簡化規則：</strong>這是雙人麻將的練習版。只用 64 張牌（1～9 萬字　＋　東南西北中發白），
+        拿掉了筒子和條子。流程是「摸牌 → 打牌」輪流進行，先湊出「4 組（順子或刻子）＋ 1 對」就胡牌。
+        為了讓規則簡單好上手，這個版本先不開放吃、碰、槓——等你練熟了，歡迎自己動手把這些規則加進去！
+      </div>
+
+      <div class="opponent-zone">
+        <div class="zone-label">電腦的手牌</div>
+        <div class="tile-row" id="aiHand"></div>
+      </div>
+
+      <div class="mid-zone">
+        <div class="board-info">
+          <div class="status-line" id="statusLine"></div>
+          <div class="discard-row">
+            <div class="zone-label">你丟出的牌</div>
+            <div class="discard-tiles" id="playerDiscards"></div>
+          </div>
+          <div class="discard-row">
+            <div class="zone-label">電腦丟出的牌</div>
+            <div class="discard-tiles" id="aiDiscards"></div>
+          </div>
+        </div>
+        <div class="log-panel">
+          <div class="zone-label">遊戲紀錄</div>
+          <div id="logLines"></div>
+        </div>
+      </div>
+
+      <div class="player-zone">
+        <div class="zone-label">你的手牌（輪到你時，點一張打出）</div>
+        <div class="hand-row" id="playerHand"></div>
+        <div class="hint" id="hint"></div>
+        <div class="actions">
+          <button class="btn secondary" id="restartBtn">重新開局</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>沒有伺服器、沒有帳號——所有牌局都在你的瀏覽器裡進行。</footer>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="result-card">
+    <h2 id="resultTitle"></h2>
+    <div class="method" id="resultMethod"></div>
+    <div class="reveal-block">
+      <div class="who">你的手牌</div>
+      <div class="reveal-tiles" id="revealPlayer"></div>
+    </div>
+    <div class="reveal-block">
+      <div class="who">電腦的手牌</div>
+      <div class="reveal-tiles" id="revealAi"></div>
+    </div>
+    <div class="result-actions">
+      <button class="btn" id="nextRoundBtn">再來一局</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- 牌的基本資料 ---------- */
+const TILE_ORDER = ['m1','m2','m3','m4','m5','m6','m7','m8','m9','E','S','W','N','C','F','P'];
+
+function tileMeta(code){
+  if(code[0] === 'm') return { label: code.slice(1) + '萬', cls: 'wan' };
+  const map = {
+    E: { label:'東', cls:'wind' },
+    S: { label:'南', cls:'wind' },
+    W: { label:'西', cls:'wind' },
+    N: { label:'北', cls:'wind' },
+    C: { label:'中', cls:'dragon-red' },
+    F: { label:'發', cls:'dragon-green' },
+    P: { label:'白', cls:'dragon-white' },
+  };
+  return map[code];
+}
+
+function buildDeck(){
+  let uid = 0;
+  const deck = [];
+  TILE_ORDER.forEach(code=>{
+    for(let i=0;i<4;i++) deck.push({ code, uid: uid++ });
+  });
+  return deck; // 16 種 x 4 張 = 64 張
+}
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+/* ---------- 胡牌判斷：4 組（順子/刻子）＋ 1 對 ---------- */
+function countsFromCodes(codes){
+  const c = {};
+  TILE_ORDER.forEach(t=> c[t]=0);
+  codes.forEach(code=> c[code]++);
+  return c;
+}
+
+function canDecompose(counts){
+  const code = TILE_ORDER.find(t=> counts[t] > 0);
+  if(!code) return true; // 牌都用完了，分解成功
+
+  // 嘗試刻子（三張一樣）
+  if(counts[code] >= 3){
+    counts[code] -= 3;
+    const ok = canDecompose(counts);
+    counts[code] += 3;
+    if(ok) return true;
+  }
+
+  // 嘗試順子（只有萬字可以）
+  if(code[0] === 'm'){
+    const num = parseInt(code.slice(1), 10);
+    if(num <= 7){
+      const c2 = 'm'+(num+1), c3 = 'm'+(num+2);
+      if(counts[c2] > 0 && counts[c3] > 0){
+        counts[code]--; counts[c2]--; counts[c3]--;
+        const ok = canDecompose(counts);
+        counts[code]++; counts[c2]++; counts[c3]++;
+        if(ok) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isWinningHand(codes14){
+  if(codes14.length !== 14) return false;
+  const counts = countsFromCodes(codes14);
+  for(const t of TILE_ORDER){
+    if(counts[t] >= 2){
+      counts[t] -= 2;
+      const ok = canDecompose(counts);
+      counts[t] += 2;
+      if(ok) return true;
+    }
+  }
+  return false;
+}
+
+/* ---------- 電腦的簡單策略 ---------- */
+function tileValue(code, counts){
+  let val = 0;
+  const have = counts[code];
+  if(have >= 3) val += 12;
+  else if(have === 2) val += 6;
+  if(code[0] === 'm'){
+    const num = parseInt(code.slice(1), 10);
+    [1,2].forEach(d=>{
+      const w = d === 1 ? 3 : 1;
+      if(num-d >= 1 && counts['m'+(num-d)] > 0) val += w;
+      if(num+d <= 9 && counts['m'+(num+d)] > 0) val += w;
+    });
+  }
+  return val;
+}
+
+function chooseDiscardTile(handArr){
+  const codes = handArr.map(t=>t.code);
+  const counts = countsFromCodes(codes);
+  const uniqueCodes = Array.from(new Set(codes));
+  const scored = uniqueCodes.map(code=> ({ code, val: tileValue(code, counts) }));
+  scored.sort((a,b)=> a.val - b.val);
+  const minVal = scored[0].val;
+  const lowest = scored.filter(s=> s.val <= minVal + 1);
+  const chosenCode = lowest[Math.floor(Math.random()*lowest.length)].code;
+  return handArr.find(t=> t.code === chosenCode);
+}
+
+/* ---------- 遊戲狀態 ---------- */
+const state = {
+  wall: [], player: { hand:[], discards:[] }, ai: { hand:[], discards:[] },
+  dealer: 'player', turn: null, awaitingPlayerDiscard: false, gameOver: false, log: [],
+  lastDrawnUid: null,
+};
+const matchScore = { player:0, ai:0, draw:0 };
+
+function addLog(msg){
+  state.log.push(msg);
+  if(state.log.length > 50) state.log.shift();
+  renderLog();
+}
+
+function startRound(){
+  const deck = shuffle(buildDeck());
+  state.wall = deck;
+  state.player.hand = state.wall.splice(0,13);
+  state.ai.hand = state.wall.splice(0,13);
+  state.player.discards = [];
+  state.ai.discards = [];
+  state.dealer = Math.random() < 0.5 ? 'player' : 'ai';
+  state.gameOver = false;
+  state.awaitingPlayerDiscard = false;
+  state.log = [];
+  state.lastDrawnUid = null;
+  closeOverlay();
+  addLog(`🎲 骰子決定，${state.dealer === 'player' ? '你' : '電腦'}是這一局的莊家。`);
+  renderAll();
+  nextTurn(state.dealer);
+}
+
+function drawForTurn(){
+  if(state.wall.length === 0) return null;
+  return state.wall.shift();
+}
+
+function nextTurn(who){
+  if(state.gameOver) return;
+  state.turn = who;
+  const me = state[who];
+
+  if(me.hand.length === 13){
+    const t = drawForTurn();
+    if(!t){ endGame({ outcome:'draw' }); return; }
+    me.hand.push(t);
+    state.lastDrawnUid = t.uid;
+    addLog(who === 'player' ? `你摸到了 ${tileMeta(t.code).label}。` : '電腦摸了一張牌。');
+  }
+  renderAll();
+
+  if(isWinningHand(me.hand.map(t=>t.code))){
+    const noDiscardsYet = state.player.discards.length === 0 && state.ai.discards.length === 0;
+    const method = noDiscardsYet ? (who === state.dealer ? 'tianhu' : 'dihu') : 'zimo';
+    endGame({ outcome: who, method });
+    return;
+  }
+
+  if(who === 'player'){
+    state.awaitingPlayerDiscard = true;
+    renderAll();
+  } else {
+    state.awaitingPlayerDiscard = false;
+    addLog('電腦思考中…');
+    renderAll();
+    setTimeout(()=>{
+      if(state.gameOver) return;
+      const tile = chooseDiscardTile(state.ai.hand);
+      doDiscard('ai', tile.uid);
+    }, 600 + Math.random()*700);
+  }
+}
+
+function doDiscard(who, uid){
+  if(state.gameOver) return;
+  const me = state[who];
+  const idx = me.hand.findIndex(t=> t.uid === uid);
+  if(idx === -1) return;
+  const tile = me.hand.splice(idx,1)[0];
+  tile.rot = (Math.random()*7 - 3.5).toFixed(1);
+  me.discards.push(tile);
+  state.awaitingPlayerDiscard = false;
+  state.lastDrawnUid = null;
+  addLog(`${who === 'player' ? '你' : '電腦'}打出了 ${tileMeta(tile.code).label}。`);
+  renderAll();
+
+  const oppKey = who === 'player' ? 'ai' : 'player';
+  const opp = state[oppKey];
+  if(isWinningHand([...opp.hand.map(t=>t.code), tile.code])){
+    endGame({ outcome: oppKey, method:'dianhu', winningTile: tile });
+    return;
+  }
+  nextTurn(oppKey);
+}
+
+function onPlayerTileActivate(uid){
+  if(!state.awaitingPlayerDiscard || state.gameOver) return;
+  doDiscard('player', uid);
+}
+
+function endGame({ outcome, method, winningTile }){
+  state.gameOver = true;
+  state.turn = null;
+  if(outcome === 'draw') matchScore.draw++; else matchScore[outcome]++;
+
+  const methodLabel = { tianhu:'天胡', dihu:'地胡', zimo:'自摸', dianhu:'胡牌（接炮）' };
+  if(outcome === 'draw'){
+    addLog('🀄 流局！牌墩已經摸完，沒有人胡牌。');
+  } else {
+    addLog(`🀄 ${outcome === 'player' ? '你' : '電腦'} ${methodLabel[method]}！`);
+  }
+  renderAll();
+  showResult({ outcome, method, winningTile });
+}
+
+/* ---------- 畫面渲染 ---------- */
+function tileHTML(tile, { clickable=false, small=false } = {}){
+  const meta = tileMeta(tile.code);
+  const cls = ['tile', meta.cls];
+  if(clickable) cls.push('clickable');
+  if(small) cls.push('discarded');
+  if(tile.uid === state.lastDrawnUid) cls.push('new');
+  const style = tile.rot ? ` style="transform:rotate(${tile.rot}deg)"` : '';
+  return `<div class="${cls.join(' ')}" data-uid="${tile.uid}" tabindex="${clickable?0:-1}"${style}>${meta.label}</div>`;
+}
+function backTileHTML(){
+  return `<div class="tile back" aria-hidden="true"></div>`;
+}
+
+function renderAll(){
+  renderScore();
+  renderAiHand();
+  renderStatus();
+  renderDiscards();
+  renderPlayerHand();
+  renderHint();
+  renderLog();
+}
+
+function renderScore(){
+  document.getElementById('scoreBox').innerHTML =
+    `你 <b>${matchScore.player}</b> 勝　電腦 <b>${matchScore.ai}</b> 勝　流局 <b>${matchScore.draw}</b>`;
+}
+
+function renderAiHand(){
+  document.getElementById('aiHand').innerHTML =
+    Array.from({length: state.ai.hand.length}).map(backTileHTML).join('');
+}
+
+function renderStatus(){
+  const turnLabel = state.gameOver ? '本局已結束' : (state.turn === 'player' ? '你' : '電腦');
+  document.getElementById('statusLine').innerHTML = `
+    <span>牌墩剩餘 <b>${state.wall.length}</b> 張</span>
+    <span>莊家：<b>${state.dealer === 'player' ? '你' : '電腦'}</b></span>
+    <span>目前輪到：<b>${turnLabel}</b></span>
+  `;
+}
+
+function renderDiscards(){
+  document.getElementById('playerDiscards').innerHTML =
+    state.player.discards.map(t=> tileHTML(t,{small:true})).join('');
+  document.getElementById('aiDiscards').innerHTML =
+    state.ai.discards.map(t=> tileHTML(t,{small:true})).join('');
+}
+
+function renderPlayerHand(){
+  const sorted = [...state.player.hand].sort((a,b)=> TILE_ORDER.indexOf(a.code) - TILE_ORDER.indexOf(b.code));
+  const clickable = state.awaitingPlayerDiscard && !state.gameOver;
+  document.getElementById('playerHand').innerHTML =
+    sorted.map(t=> tileHTML(t, { clickable })).join('');
+}
+
+function renderHint(){
+  let msg = '';
+  if(!state.gameOver){
+    if(state.awaitingPlayerDiscard) msg = '輪到你了，點一張手牌打出去。';
+    else if(state.turn === 'ai') msg = '電腦思考中…';
+  }
+  document.getElementById('hint').textContent = msg;
+}
+
+function renderLog(){
+  const box = document.getElementById('logLines');
+  box.innerHTML = state.log.map(l=> `<div class="line">${l}</div>`).join('');
+  box.scrollTop = box.scrollHeight;
+}
+
+function showResult({ outcome, method, winningTile }){
+  const titleMap = {
+    player: '你贏了！',
+    ai: '電腦贏了。',
+    draw: '流局',
+  };
+  const methodLabel = { tianhu:'天胡', dihu:'地胡', zimo:'自摸', dianhu:'胡牌（接炮）' };
+  document.getElementById('resultTitle').textContent = titleMap[outcome];
+  document.getElementById('resultMethod').textContent =
+    outcome === 'draw' ? '牌墩已經摸完，這局算平手。' : `胡牌方式：${methodLabel[method]}`;
+
+  const playerTiles = [...state.player.hand];
+  const aiTiles = [...state.ai.hand];
+  if(winningTile){
+    if(outcome === 'player') playerTiles.push(winningTile);
+    if(outcome === 'ai') aiTiles.push(winningTile);
+  }
+  const sortFn = (a,b)=> TILE_ORDER.indexOf(a.code) - TILE_ORDER.indexOf(b.code);
+  document.getElementById('revealPlayer').innerHTML =
+    playerTiles.sort(sortFn).map(t=> tileHTML(t)).join('');
+  document.getElementById('revealAi').innerHTML =
+    aiTiles.sort(sortFn).map(t=> tileHTML(t)).join('');
+
+  document.getElementById('overlay').classList.add('open');
+}
+function closeOverlay(){ document.getElementById('overlay').classList.remove('open'); }
+
+/* ---------- 事件綁定 ---------- */
+document.getElementById('playerHand').addEventListener('click', (e)=>{
+  const el = e.target.closest('.tile');
+  if(!el) return;
+  onPlayerTileActivate(Number(el.dataset.uid));
+});
+document.getElementById('playerHand').addEventListener('keydown', (e)=>{
+  if(e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest('.tile');
+  if(!el) return;
+  e.preventDefault();
+  onPlayerTileActivate(Number(el.dataset.uid));
+});
+document.getElementById('restartBtn').addEventListener('click', startRound);
+document.getElementById('nextRoundBtn').addEventListener('click', startRound);
+document.getElementById('infoToggle').addEventListener('click', ()=>{
+  document.getElementById('infoPanel').classList.toggle('open');
+});
+
+startRound();
+</script>
+</body>
+</html>
