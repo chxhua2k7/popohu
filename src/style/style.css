@@ -16,19 +16,11 @@
     --text-light: #f4f1ea;
     --text-dim: #cfd8c9;
   }
-  *{ box-sizing: border-box; }
-  html,body{ margin:0; padding:0; }
-  body{
-    background: var(--page-bg);
-    background-image: radial-gradient(circle at 50% 0%, #1d2118 0%, #14160f 60%);
-    color: var(--text-light);
-    font-family: 'Noto Sans TC', sans-serif;
-    min-height: 100vh;
-    display:flex;
-    justify-content:center;
-    padding: 22px 12px 60px;
-  }
-  .app{ width:100%; max-width: 920px; }
+  /* 背景、導覽列、按鈕用共用模板的 ui.css，這裡只放牌桌 */
+  main.app{ width:100%; max-width: 952px; margin: 0 auto; padding: 12px max(16px, env(safe-area-inset-right)) 24px max(16px, env(safe-area-inset-left)); }
+  .table, .overlay{ line-height: normal; color: var(--text-light); }
+  .home{ padding-right: 0; }
+  .away .home span{ transform: none; }
 
   .frame{
     border: 10px solid var(--wood);
@@ -45,7 +37,7 @@
     padding: 16px 16px 20px;
   }
 
-  header{
+  .table header{
     display:flex; align-items:center; justify-content:space-between;
     flex-wrap: wrap; gap: 8px;
     padding-bottom: 10px;
@@ -207,26 +199,6 @@
   }
 
   .actions{ text-align:center; margin-top: 6px; }
-  .btn{
-    font-family:'Noto Sans TC', sans-serif;
-    font-weight:700;
-    font-size:0.9rem;
-    padding: 9px 22px;
-    border-radius: 999px;
-    border: none;
-    cursor:pointer;
-    background: var(--gold);
-    color: #2b2106;
-    transition: transform .12s ease, filter .12s ease;
-  }
-  .btn:hover{ filter: brightness(1.08); transform: translateY(-1px); }
-  .btn:focus-visible{ outline: 2px solid var(--text-light); outline-offset:2px; }
-  .btn.secondary{
-    background: transparent;
-    color: var(--text-light);
-    border: 1px solid rgba(244,241,234,0.5);
-  }
-
   .overlay{
     position: fixed; inset:0;
     background: rgba(10,12,8,0.78);
@@ -259,10 +231,10 @@
   .result-actions{ text-align:center; margin-top: 16px; }
 
   @media (prefers-reduced-motion: reduce){
-    .tile.clickable, .btn{ transition:none; }
+    .tile.clickable{ transition:none; }
   }
 
   footer{
-    text-align:center; color: var(--text-dim);
-    font-size: 0.72rem; margin-top: 14px;
+    text-align:center; color: var(--muted);
+    font-size: 0.875rem; margin-top: 14px;
   }

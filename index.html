@@ -2,15 +2,24 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>雙人麻將｜人機對戰</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@500;700;900&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://popohu.y00e.com/src/style/style.css">
-<!-- <link rel="stylesheet" href="./src/style/style.css"> -->
+<link rel="stylesheet" href="ui.css?v=147">
+  <style>
+    :root { --accent: #2f7d52; }
+  </style>
+<link rel="stylesheet" href="src/style/style.css">
+<script src="theme.js?v=5"></script>
 </head>
-<body>
-<div class="app">
+<body ontouchstart="">
+  <nav class="nav" aria-label="導覽">
+    <a class="home" href="#"><span>雙人麻將</span></a>
+    <button class="boom" type="button" aria-label="炸流星" title="炸流星" aria-pressed="false"><svg viewBox="0 0 12 12" width="24" height="24" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M1 6h4v1h1v4h-1v1h-4v-1h-1v-4h1z"/><path opacity="0.7" d="M6 4h2v2h-2z"/><path opacity="0.5" d="M8 2h2v2h-2z"/><path opacity="0.3" d="M10 0h2v2h-2z"/><path class="off" d="M0 0h2v1h-2zM1 1h2v1h-2zM2 2h2v1h-2zM3 3h2v1h-2zM4 4h2v1h-2zM5 5h2v1h-2zM6 6h2v1h-2zM7 7h2v1h-2zM8 8h2v1h-2zM9 9h2v1h-2zM10 10h2v1h-2z"/></svg></button>
+    <button class="theme" type="button" aria-label="切換深淺主題"><svg viewBox="0 0 12 12" width="24" height="24" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M4 0h4v1h2v1h1v2h1v4h-1v2h-1v1h-2v1h-4v-1h-2v-1h-1v-2h-1v-4h1v-2h1v-1h2zM6 1.5h-2v1h-1.5v1.5h-1v4h1v1.5h1.5v1h2z"/></svg></button>
+  </nav>
+<main class="app">
   <div class="frame">
     <div class="table">
       <header>
@@ -61,7 +70,7 @@
     </div>
   </div>
   <footer>沒有伺服器、沒有帳號——所有牌局都在你的瀏覽器裡進行。</footer>
-</div>
+</main>
 
 <div class="overlay" id="overlay">
   <div class="result-card">
@@ -430,5 +439,10 @@ document.getElementById('infoToggle').addEventListener('click', ()=>{
 
 startRound();
 </script>
+  <script>
+    addEventListener("scroll", () => document.body.style.setProperty("--scroll", scrollY), { passive: true }); // 背景慢慢跟著滑
+  </script>
+  <script src="marker.js?v=37"></script>
+  <script src="portal.js?v=55"></script>
 </body>
 </html>
